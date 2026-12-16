@@ -59,6 +59,52 @@
   #outFoto img{object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
   #modal{position:fixed;inset:0;background:rgba(15,23,42,.8);display:flex;align-items:center;justify-content:center;z-index:100;cursor:zoom-out;flex-direction:column;gap:10px;color:#fff;font-weight:600}
   #modal img{max-width:90vw;max-height:80vh;border-radius:10px;background:#fff}
+
+  /* ================= RESPONSIVE ================= */
+  header{position:sticky;top:0;z-index:50}
+  @media (max-width:900px){
+    header{padding:10px 14px;flex-direction:column;align-items:stretch;gap:8px}
+    header h1{font-size:16px}
+    nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -14px;padding:0 14px}
+    nav::-webkit-scrollbar{display:none}
+    nav button{flex:0 0 auto;padding:8px 14px}
+    main{padding:12px}
+    .card{padding:14px}
+  }
+  @media (max-width:640px){
+    body{font-size:15px}
+    input,select{font-size:16px;padding:10px 12px} /* cegah zoom otomatis di iPhone */
+    .btn{padding:11px 16px;width:100%}
+    .btn.sm{width:auto;padding:7px 12px;font-size:13px}
+    .stats{grid-template-columns:1fr 1fr;gap:10px}
+    .stat{padding:12px}
+    .stat .l{font-size:10px}
+    .stat .v{font-size:18px;word-break:break-word}
+    form.grid{grid-template-columns:1fr}
+    .toolbar{display:grid;grid-template-columns:1fr 1fr}
+    .toolbar input,.toolbar select{min-width:0;width:100%}
+    .toolbar #qTrx,.toolbar #qBarang,.toolbar #fJenis{grid-column:1/-1}
+    #outFoto{display:flex;justify-content:center}
+    #toast{left:12px;right:12px;bottom:12px;max-width:none;text-align:center}
+
+    /* Tabel menjadi kartu */
+    .tablewrap{overflow:visible}
+    table,tbody,tr,td,th{display:block;width:100%}
+    tr.head{display:none}
+    tr{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:6px 12px;background:#fff}
+    tr:hover td{background:transparent}
+    td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;border-bottom:1px dashed var(--line);padding:8px 0;white-space:normal;text-align:right}
+    td:last-child{border-bottom:0}
+    td::before{content:attr(data-label);font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;text-align:left;flex:0 0 auto}
+    td[data-label=""]::before{content:none}
+    td[data-label=""]{justify-content:flex-end}
+    td.num{text-align:right}
+    td.empty{display:block;text-align:center}
+    td.empty::before{content:none}
+    tr.total{background:#f8fafc}
+    tr.total th{display:flex;justify-content:space-between;border:0;padding:6px 0;background:transparent}
+    tr.total th:empty{display:none}
+  }
 </style>
 </head>
 <body>
@@ -172,7 +218,7 @@
  * UNTUK VERCEL: tempel URL Web App Apps Script (yang berakhiran /exec)
  * di bawah ini. Biarkan kosong jika aplikasi dibuka dari Apps Script.
  * ===================================================================== */
-const API_URL = '';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxOzJuJy5TuxCHk5_O4qB4yZ5N6offUxwRnKUS2feO6VZpLbaXhctGSH_uXl1H1V_Hx/exec';
 
 let DB = { barang: [], trx: [] };
 const $ = s => document.querySelector(s);
@@ -387,6 +433,21 @@ function updateOutInfo() {
 }
 
 $('#qBarang').oninput = renderBarang;
+
+/* Responsive: beri label kolom pada setiap sel, agar di HP tabel tampil sebagai kartu */
+function labelize(table) {
+  const first = table.rows[0];
+  if (!first || !first.querySelector('th') || first.classList.contains('head')) return;
+  first.classList.add('head');
+  const heads = [...first.cells].map(c => c.textContent.trim());
+  [...table.rows].slice(1).forEach(r => {
+    if (r.querySelector('th')) { r.classList.add('total'); return; }
+    [...r.cells].forEach((c, i) => c.dataset.label = heads[i] || '');
+  });
+}
+document.querySelectorAll('table').forEach(t => {
+  new MutationObserver(() => labelize(t)).observe(t, { childList: true, subtree: true });
+});
 ['#fJenis', '#qTrx', '#dFrom', '#dTo'].forEach(s => $(s).oninput = renderTrx);
 
 /* ---- Mode demo (hanya saat file dibuka di luar Google Apps Script) ---- */
@@ -426,7 +487,7 @@ const Demo = (() => {
   };
 })();
 
-api('https://script.google.com/macros/s/AKfycbxOzJuJy5TuxCHk5_O4qB4yZ5N6offUxwRnKUS2feO6VZpLbaXhctGSH_uXl1H1V_Hx/exec');
+api('getData');
 </script>
 </body>
 </html>
