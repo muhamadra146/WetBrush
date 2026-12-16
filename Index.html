@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aplikasi Penjualan Barang</title>
+<style>
+  :root{--bg:#f1f5f9;--card:#fff;--pri:#1e3a8a;--pri2:#2563eb;--in:#059669;--out:#dc2626;--txt:#0f172a;--mut:#64748b;--line:#e2e8f0}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:14px}
+  header{background:var(--pri);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  header h1{margin:0;font-size:18px}
+  nav{display:flex;gap:4px;flex-wrap:wrap}
+  nav button{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;padding:7px 14px;border-radius:6px;cursor:pointer;font-size:13px}
+  nav button.active{background:#fff;color:var(--pri);font-weight:600}
+  main{max-width:1150px;margin:0 auto;padding:18px}
+  .card{background:var(--card);border-radius:10px;padding:18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .card h2{margin:0 0 14px;font-size:16px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:16px}
+  .stat{background:var(--card);border-radius:10px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.06);border-left:4px solid var(--pri2)}
+  .stat .l{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .stat .v{font-size:22px;font-weight:700;margin-top:4px}
+  .stat.in{border-color:var(--in)} .stat.out{border-color:var(--out)}
+  form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+  label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+  input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px;background:#fff}
+  input:focus,select:focus{outline:2px solid var(--pri2);border-color:transparent}
+  .btn{padding:9px 16px;border:0;border-radius:6px;cursor:pointer;font-size:14px;font-weight:600;color:#fff;background:var(--pri2)}
+  .btn.in{background:var(--in)} .btn.out{background:var(--out)} .btn.gray{background:#94a3b8}
+  .btn.sm{padding:4px 10px;font-size:12px;font-weight:500}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{background:#f8fafc;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  tr:hover td{background:#f8fafc}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff}
+  .badge.IN{background:var(--in)} .badge.OUT{background:var(--out)}
+  .low{color:var(--out);font-weight:700}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .toolbar input,.toolbar select{width:auto;min-width:180px}
+  .empty{text-align:center;color:var(--mut);padding:24px}
+  .hint{color:var(--mut);font-size:12px;margin-top:6px}
+  #toast{position:fixed;bottom:20px;right:20px;padding:12px 18px;border-radius:8px;color:#fff;font-weight:600;display:none;z-index:99;max-width:360px}
+  #loading{position:fixed;inset:0;background:rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--pri);z-index:98}
+  .hidden{display:none!important}
+  .thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:zoom-in;vertical-align:middle;background:#f8fafc}
+  .thumb.sm{width:30px;height:30px}
+  .noimg{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:6px;background:#f1f5f9;color:#cbd5e1;font-size:20px;vertical-align:middle}
+  .noimg.sm{width:30px;height:30px;font-size:14px}
+  .fotobox{display:flex;align-items:center;gap:10px}
+  .fotobox img,.fotobox .noimg{width:72px;height:72px;font-size:28px}
+  .fotobox img{object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+  .fotobox .btns{display:flex;flex-direction:column;gap:6px}
+  .fotobox input[type=file]{display:none}
+  #outFoto img,#outFoto .noimg{width:120px;height:120px;font-size:40px}
+  #outFoto img{object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+  #modal{position:fixed;inset:0;background:rgba(15,23,42,.8);display:flex;align-items:center;justify-content:center;z-index:100;cursor:zoom-out;flex-direction:column;gap:10px;color:#fff;font-weight:600}
+  #modal img{max-width:90vw;max-height:80vh;border-radius:10px;background:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Aplikasi Penjualan Barang</h1>
+  <nav id="nav">
+    <button data-tab="dash" class="active">Dashboard</button>
+    <button data-tab="barang">Data Barang</button>
+    <button data-tab="in">Barang Masuk (IN)</button>
+    <button data-tab="out">Penjualan (OUT)</button>
+    <button data-tab="riwayat">Riwayat</button>
+  </nav>
+</header>
+
+<main>
+  <!-- DASHBOARD -->
+  <section id="tab-dash">
+    <div class="stats">
+      <div class="stat"><div class="l">Jumlah Jenis Barang</div><div class="v" id="sBarang">0</div></div>
+      <div class="stat"><div class="l">Total Stok</div><div class="v" id="sStok">0</div></div>
+      <div class="stat in"><div class="l">Total Barang Masuk</div><div class="v" id="sIn">0</div></div>
+      <div class="stat out"><div class="l">Total Penjualan (Rp)</div><div class="v" id="sOmzet">0</div></div>
+    </div>
+    <div class="card"><h2>Stok Barang</h2><div class="tablewrap"><table id="tStok"></table></div></div>
+    <div class="card"><h2>Penjualan per Client</h2><div class="tablewrap"><table id="tClient"></table></div></div>
+  </section>
+
+  <!-- BARANG -->
+  <section id="tab-barang" class="hidden">
+    <div class="card">
+      <h2 id="fbTitle">Tambah Barang</h2>
+      <form id="fBarang" class="grid">
+        <div><label>Kode Barang *</label><input name="kode" required placeholder="mis. BRG001"></div>
+        <div><label>Nama Barang *</label><input name="nama" required></div>
+        <div><label>Satuan</label><input name="satuan" value="pcs"></div>
+        <div><label>Harga Jual (Rp)</label><input name="harga" type="number" min="0" value="0"></div>
+        <div><label>Stok Awal</label><input name="stokAwal" type="number" min="0" value="0"></div>
+        <div><label>Foto Barang</label>
+          <div class="fotobox"><span id="fbPrev"></span>
+            <div class="btns">
+              <label class="btn sm" style="color:#fff;margin:0;text-align:center" for="fbFile">📷 Pilih Foto</label>
+              <button class="btn sm gray hidden" type="button" id="fbDelFoto">Hapus Foto</button>
+            </div>
+            <input type="file" id="fbFile" accept="image/*">
+          </div></div>
+        <div style="display:flex;gap:8px"><button class="btn" type="submit">Simpan</button>
+          <button class="btn gray hidden" type="button" id="fbCancel">Batal</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="toolbar"><input id="qBarang" placeholder="🔍 Cari kode / nama..."></div>
+      <div class="tablewrap"><table id="tBarang"></table></div>
+    </div>
+  </section>
+
+  <!-- IN -->
+  <section id="tab-in" class="hidden">
+    <div class="card">
+      <h2>Barang Masuk (IN)</h2>
+      <form id="fIn" class="grid">
+        <div><label>Tanggal</label><input name="tanggal" type="date"></div>
+        <div><label>Barang *</label><select name="kode" required class="selBarang"></select></div>
+        <div><label>Jumlah *</label><input name="jumlah" type="number" min="1" required></div>
+        <div><label>Harga Beli / unit (Rp)</label><input name="harga" type="number" min="0" value="0"></div>
+        <div><label>Supplier</label><input name="pihak"></div>
+        <div><label>Keterangan</label><input name="ket"></div>
+        <div><button class="btn in" type="submit">+ Simpan Barang Masuk</button></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- OUT -->
+  <section id="tab-out" class="hidden">
+    <div class="card">
+      <h2>Penjualan / Barang Keluar (OUT)</h2>
+      <form id="fOut" class="grid">
+        <div><label>Tanggal</label><input name="tanggal" type="date"></div>
+        <div><label>Barang *</label><select name="kode" required class="selBarang"></select>
+          <div class="hint" id="outInfo"></div></div>
+        <div><label>Jumlah *</label><input name="jumlah" type="number" min="1" required></div>
+        <div><label>Harga Jual / unit (Rp)</label><input name="harga" type="number" min="0"></div>
+        <div><label>Nama Client *</label><input name="pihak" required list="clientList"><datalist id="clientList"></datalist></div>
+        <div><label>Keterangan</label><input name="ket"></div>
+        <div><label>Total</label><input id="outTotal" readonly></div>
+        <div id="outFoto"></div>
+        <div><button class="btn out" type="submit">Simpan Penjualan</button></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section id="tab-riwayat" class="hidden">
+    <div class="card">
+      <h2>Riwayat Transaksi</h2>
+      <div class="toolbar">
+        <select id="fJenis"><option value="">Semua (IN & OUT)</option><option value="IN">IN saja</option><option value="OUT">OUT saja</option></select>
+        <input id="qTrx" placeholder="🔍 Cari barang / client...">
+        <input id="dFrom" type="date" title="Dari tanggal"> <input id="dTo" type="date" title="Sampai tanggal">
+      </div>
+      <div class="tablewrap"><table id="tTrx"></table></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<div id="modal" class="hidden" onclick="this.classList.add('hidden')"><img id="modalImg" alt=""><div id="modalCap"></div></div>
+<div id="loading">Memuat data...</div>
+
+<script>
+/* =====================================================================
+ * UNTUK VERCEL: tempel URL Web App Apps Script (yang berakhiran /exec)
+ * di bawah ini. Biarkan kosong jika aplikasi dibuka dari Apps Script.
+ * ===================================================================== */
+const API_URL = '';
+
+let DB = { barang: [], trx: [] };
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+const nf = n => Number(n || 0).toLocaleString('id-ID');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FOTO = {}; // kode -> foto
+const img = (kode, cls = '') => FOTO[kode]
+  ? `<img class="thumb ${cls}" src="${FOTO[kode]}" alt="" onclick="zoom('${esc(kode)}')">`
+  : `<span class="noimg ${cls}">📦</span>`;
+function zoom(kode) {
+  const b = DB.barang.find(x => x.kode === kode); if (!b || !b.foto) return;
+  $('#modalImg').src = b.foto; $('#modalCap').textContent = b.kode + ' - ' + b.nama; $('#modal').classList.remove('hidden');
+}
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
+/* ---- Panggil backend (Apps Script). Di luar Apps Script pakai mode demo (localStorage). ---- */
+function api(fn, ...args) {
+  $('#loading').classList.remove('hidden');
+  return new Promise((resolve, reject) => {
+    const done = d => { $('#loading').classList.add('hidden'); DB = d; renderAll(); resolve(d); };
+    const fail = e => { $('#loading').classList.add('hidden'); toast(e.message || e, true); reject(e); };
+    if (window.google && google.script && google.script.run) {
+      google.script.run.withSuccessHandler(done).withFailureHandler(fail)[fn](...args);
+    } else if (API_URL) {
+      callApi(fn, args).then(done, fail);
+    } else {
+      try { done(Demo[fn](...args)); } catch (e) { fail(e); }
+    }
+  });
+}
+
+/* Panggil Apps Script lewat internet. Body dikirim sebagai text/plain agar tidak kena blokir CORS. */
+async function callApi(fn, args) {
+  let pin = localStorage.getItem('pinPenjualan');
+  for (let coba = 0; coba < 3; coba++) {
+    if (!pin) {
+      pin = prompt('Masukkan PIN aplikasi:');
+      if (pin === null) throw new Error('PIN diperlukan untuk membuka data.');
+    }
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn, args, pin }) });
+    if (!res.ok) throw new Error('Server error ' + res.status);
+    const r = await res.json();
+    if (r.ok) { localStorage.setItem('pinPenjualan', pin); return r.data; }
+    if (r.code === 'PIN') { localStorage.removeItem('pinPenjualan'); pin = ''; alert('PIN salah, coba lagi.'); continue; }
+    throw new Error(r.error);
+  }
+  throw new Error('PIN salah 3 kali.');
+}
+
+function toast(msg, err) {
+  const t = $('#toast');
+  t.textContent = msg; t.style.background = err ? 'var(--out)' : 'var(--in)'; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500);
+}
+
+/* ---- Navigasi ---- */
+$('#nav').addEventListener('click', e => {
+  const tab = e.target.dataset.tab; if (!tab) return;
+  $$('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  $$('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + tab));
+});
+
+/* ---- Render ---- */
+function renderAll() {
+  Object.keys(FOTO).forEach(k => delete FOTO[k]);
+  DB.barang.forEach(b => { if (b.foto) FOTO[b.kode] = b.foto; });
+  renderDash(); renderBarang(); renderSelect(); renderTrx(); updateOutInfo();
+}
+
+function renderDash() {
+  const out = DB.trx.filter(t => t.jenis === 'OUT');
+  $('#sBarang').textContent = nf(DB.barang.length);
+  $('#sStok').textContent = nf(DB.barang.reduce((a, b) => a + b.stok, 0));
+  $('#sIn').textContent = nf(DB.trx.filter(t => t.jenis === 'IN').reduce((a, t) => a + t.jumlah, 0));
+  $('#sOmzet').textContent = rp(out.reduce((a, t) => a + t.total, 0));
+
+  $('#tStok').innerHTML = DB.barang.length ? `<tr><th>Foto</th><th>Kode</th><th>Nama</th><th class="num">Stok Awal</th><th class="num">Masuk</th><th class="num">Terjual</th><th class="num">Sisa Stok</th></tr>` +
+    DB.barang.map(b => `<tr><td>${img(b.kode)}</td><td>${esc(b.kode)}</td><td>${esc(b.nama)}</td><td class="num">${nf(b.stokAwal)}</td>
+      <td class="num">${nf(b.masuk)}</td><td class="num">${nf(b.keluar)}</td>
+      <td class="num ${b.stok <= 5 ? 'low' : ''}">${nf(b.stok)} ${esc(b.satuan)}</td></tr>`).join('')
+    : '<tr><td class="empty">Belum ada barang. Tambahkan di menu Data Barang.</td></tr>';
+
+  const per = {};
+  out.forEach(t => { const k = t.pihak || '-'; per[k] = per[k] || { qty: 0, total: 0, n: 0 }; per[k].qty += t.jumlah; per[k].total += t.total; per[k].n++; });
+  const list = Object.entries(per).sort((a, b) => b[1].total - a[1].total);
+  $('#tClient').innerHTML = list.length ? `<tr><th>Client</th><th class="num">Jml Transaksi</th><th class="num">Qty</th><th class="num">Total</th></tr>` +
+    list.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${v.n}</td><td class="num">${nf(v.qty)}</td><td class="num">${rp(v.total)}</td></tr>`).join('')
+    : '<tr><td class="empty">Belum ada penjualan.</td></tr>';
+
+  $('#clientList').innerHTML = Object.keys(per).map(c => `<option value="${esc(c)}">`).join('');
+}
+
+function renderBarang() {
+  const q = $('#qBarang').value.toLowerCase();
+  const list = DB.barang.filter(b => (b.kode + ' ' + b.nama).toLowerCase().includes(q));
+  $('#tBarang').innerHTML = list.length ? `<tr><th>Foto</th><th>Kode</th><th>Nama</th><th>Satuan</th><th class="num">Harga</th><th class="num">Stok Awal</th><th class="num">Stok Sekarang</th><th></th></tr>` +
+    list.map(b => `<tr><td>${img(b.kode)}</td><td>${esc(b.kode)}</td><td>${esc(b.nama)}</td><td>${esc(b.satuan)}</td><td class="num">${rp(b.harga)}</td>
+      <td class="num">${nf(b.stokAwal)}</td><td class="num ${b.stok <= 5 ? 'low' : ''}">${nf(b.stok)}</td>
+      <td><button class="btn sm" onclick="editBarang('${esc(b.kode)}')">Edit</button>
+          <button class="btn sm out" onclick="hapusBarang('${esc(b.kode)}')">Hapus</button></td></tr>`).join('')
+    : '<tr><td class="empty">Tidak ada data.</td></tr>';
+}
+
+function renderSelect() {
+  $$('.selBarang').forEach(sel => {
+    const v = sel.value;
+    sel.innerHTML = '<option value="">-- pilih barang --</option>' +
+      DB.barang.map(b => `<option value="${esc(b.kode)}">${esc(b.kode)} - ${esc(b.nama)} (stok ${nf(b.stok)})</option>`).join('');
+    sel.value = v;
+  });
+}
+
+function renderTrx() {
+  const j = $('#fJenis').value, q = $('#qTrx').value.toLowerCase(), from = $('#dFrom').value, to = $('#dTo').value;
+  const list = DB.trx.filter(t => (!j || t.jenis === j) && (t.kode + ' ' + t.nama + ' ' + t.pihak).toLowerCase().includes(q)
+    && (!from || t.tanggal >= from) && (!to || t.tanggal <= to));
+  const tot = list.reduce((a, t) => a + t.total, 0);
+  $('#tTrx').innerHTML = list.length ? `<tr><th>Tanggal</th><th>Jenis</th><th>Foto</th><th>Kode</th><th>Nama Barang</th><th class="num">Jumlah</th><th class="num">Harga</th><th class="num">Total</th><th>Client / Supplier</th><th>Ket</th><th></th></tr>` +
+    list.map(t => `<tr><td>${esc(t.tanggal)}</td><td><span class="badge ${t.jenis}">${t.jenis}</span></td><td>${img(t.kode, 'sm')}</td><td>${esc(t.kode)}</td><td>${esc(t.nama)}</td>
+      <td class="num">${nf(t.jumlah)}</td><td class="num">${rp(t.harga)}</td><td class="num">${rp(t.total)}</td>
+      <td>${esc(t.pihak)}</td><td>${esc(t.ket)}</td><td><button class="btn sm out" onclick="hapusTrx('${esc(t.id)}')">Hapus</button></td></tr>`).join('') +
+    `<tr><th colspan="7" class="num">TOTAL</th><th class="num">${rp(tot)}</th><th colspan="3"></th></tr>`
+    : '<tr><td class="empty">Belum ada transaksi.</td></tr>';
+}
+
+/* ---- Form Barang ---- */
+const fB = $('#fBarang');
+fB.addEventListener('submit', e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(fB)); d.edit = fB.dataset.edit === '1'; d.foto = fotoBaru;
+  api('saveBarang', d).then(() => { toast('Barang tersimpan'); resetBarang(); });
+});
+function editBarang(kode) {
+  const b = DB.barang.find(x => x.kode === kode);
+  ['kode', 'nama', 'satuan', 'harga', 'stokAwal'].forEach(k => fB[k].value = b[k]);
+  fB.kode.readOnly = true; fB.dataset.edit = '1'; setFoto(b.foto);
+  $('#fbTitle').textContent = 'Edit Barang'; $('#fbCancel').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+function resetBarang() {
+  fB.reset(); fB.kode.readOnly = false; fB.dataset.edit = ''; setFoto('');
+  $('#fbTitle').textContent = 'Tambah Barang'; $('#fbCancel').classList.add('hidden');
+}
+$('#fbCancel').onclick = resetBarang;
+
+/* ---- Foto barang: diperkecil otomatis agar muat di 1 sel Google Sheet ---- */
+let fotoBaru = '';
+function setFoto(src) {
+  fotoBaru = src || '';
+  $('#fbPrev').innerHTML = fotoBaru ? `<img src="${fotoBaru}" alt="">` : '<span class="noimg">📦</span>';
+  $('#fbDelFoto').classList.toggle('hidden', !fotoBaru);
+}
+$('#fbDelFoto').onclick = () => setFoto('');
+$('#fbFile').addEventListener('change', e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return toast('File harus berupa gambar', true);
+  const reader = new FileReader();
+  reader.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      let size = 400, q = 0.8, data = '';
+      do { // perkecil terus sampai < 45.000 karakter
+        const sc = Math.min(1, size / Math.max(im.width, im.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+        const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(im, 0, 0, c.width, c.height);
+        data = c.toDataURL('image/jpeg', q);
+        if (q > 0.5) q -= 0.1; else size -= 60;
+      } while (data.length > 45000 && size > 80);
+      setFoto(data);
+    };
+    im.onerror = () => toast('Gambar tidak bisa dibaca', true);
+    im.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+setFoto('');
+function hapusBarang(kode) { if (confirm('Hapus barang ' + kode + '?')) api('deleteBarang', kode).then(() => toast('Barang dihapus')); }
+function hapusTrx(id) { if (confirm('Hapus transaksi ini? Stok akan dihitung ulang.')) api('deleteTransaksi', id).then(() => toast('Transaksi dihapus')); }
+
+/* ---- Form IN / OUT ---- */
+function bindTrx(form, jenis) {
+  form.tanggal.value = today();
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form)); d.jenis = jenis;
+    api('addTransaksi', d).then(() => {
+      toast(jenis === 'IN' ? 'Barang masuk tersimpan' : 'Penjualan tersimpan');
+      form.reset(); form.tanggal.value = today(); updateOutInfo();
+    });
+  });
+}
+bindTrx($('#fIn'), 'IN');
+bindTrx($('#fOut'), 'OUT');
+
+const fO = $('#fOut');
+fO.kode.addEventListener('change', () => {
+  const b = DB.barang.find(x => x.kode === fO.kode.value);
+  fO.harga.value = b ? b.harga : ''; updateOutInfo();
+});
+fO.jumlah.addEventListener('input', updateOutInfo);
+fO.harga.addEventListener('input', updateOutInfo);
+function updateOutInfo() {
+  const b = DB.barang.find(x => x.kode === fO.kode.value);
+  $('#outInfo').textContent = b ? `Sisa stok: ${nf(b.stok)} ${b.satuan}` : '';
+  $('#outFoto').innerHTML = b ? (b.foto ? `<img src="${b.foto}" alt="" onclick="zoom('${esc(b.kode)}')">` : '<span class="noimg">📦</span>') : '';
+  $('#outTotal').value = rp((+fO.jumlah.value || 0) * (+fO.harga.value || 0));
+}
+
+$('#qBarang').oninput = renderBarang;
+['#fJenis', '#qTrx', '#dFrom', '#dTo'].forEach(s => $(s).oninput = renderTrx);
+
+/* ---- Mode demo (hanya saat file dibuka di luar Google Apps Script) ---- */
+const Demo = (() => {
+  const load = () => JSON.parse(localStorage.getItem('demoPenjualan') || '{"barang":[],"trx":[]}');
+  const save = s => localStorage.setItem('demoPenjualan', JSON.stringify(s));
+  const calc = s => {
+    const barang = s.barang.map(b => ({ ...b, masuk: 0, keluar: 0 }));
+    s.trx.forEach(t => { const b = barang.find(x => x.kode === t.kode); if (b) t.jenis === 'IN' ? b.masuk += t.jumlah : b.keluar += t.jumlah; });
+    barang.forEach(b => b.stok = b.stokAwal + b.masuk - b.keluar);
+    return { barang, trx: [...s.trx].reverse() };
+  };
+  return {
+    getData: () => calc(load()),
+    saveBarang(d) {
+      const s = load(), kode = String(d.kode).trim(); if (!kode || !d.nama) throw new Error('Kode dan Nama barang wajib diisi.');
+      const row = { kode, nama: d.nama, satuan: d.satuan || 'pcs', harga: +d.harga || 0, stokAwal: +d.stokAwal || 0, foto: d.foto || '' };
+      const i = s.barang.findIndex(b => b.kode === kode);
+      if (i >= 0) { if (!d.edit) throw new Error('Kode barang "' + kode + '" sudah ada.'); s.barang[i] = row; } else s.barang.push(row);
+      save(s); return calc(s);
+    },
+    deleteBarang(kode) {
+      const s = load(); if (s.trx.some(t => t.kode === kode)) throw new Error('Barang sudah punya transaksi, hapus transaksinya dulu.');
+      s.barang = s.barang.filter(b => b.kode !== kode); save(s); return calc(s);
+    },
+    addTransaksi(d) {
+      const s = load(), cur = calc(s), b = cur.barang.find(x => x.kode === d.kode), jumlah = +d.jumlah;
+      if (!b) throw new Error('Pilih barang.'); if (!(jumlah > 0)) throw new Error('Jumlah harus lebih dari 0.');
+      if (d.jenis === 'OUT' && !String(d.pihak || '').trim()) throw new Error('Nama client wajib diisi.');
+      if (d.jenis === 'OUT' && jumlah > b.stok) throw new Error('Stok tidak cukup. Sisa stok ' + b.nama + ': ' + b.stok);
+      const harga = +d.harga || (d.jenis === 'OUT' ? b.harga : 0);
+      s.trx.push({ id: d.jenis + '-' + Date.now(), tanggal: d.tanggal || today(), jenis: d.jenis, kode: b.kode, nama: b.nama,
+        jumlah, harga, total: jumlah * harga, pihak: String(d.pihak || '').trim(), ket: d.ket || '' });
+      save(s); return calc(s);
+    },
+    deleteTransaksi(id) { const s = load(); s.trx = s.trx.filter(t => t.id !== id); save(s); return calc(s); }
+  };
+})();
+
+api('getData');
+</script>
+</body>
+</html>
