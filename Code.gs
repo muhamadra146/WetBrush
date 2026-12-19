@@ -77,11 +77,45 @@ function setup_() {
       sh.appendRow(head);
       sh.getRange(1, 1, 1, head.length).setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
       sh.setFrozenRows(1);
-    } else if (sh.getRange(1, head.length).getValue() === '') {
-      // sheet lama (sebelum ada kolom baru): tambahkan judul kolom yang kurang
-      sh.getRange(1, 1, 1, head.length).setValues([head])
+    } else {
+      // tambahkan judul kolom yang belum ada di ujung kanan (urutan kolom lain dibiarkan)
+      const ada = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim());
+      const kurang = head.filter(h => ada.indexOf(h) < 0);
+      if (kurang.length) sh.getRange(1, ada.length + 1, 1, kurang.length).setValues([kurang])
         .setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
     }
+  });
+}
+
+/* Posisi kolom berdasarkan NAMA JUDUL, jadi kolom boleh dipindah-pindah di Sheet. */
+function kolom_(sh) {
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const m = {};
+  head.forEach((h, i) => { const k = String(h).trim(); if (k && !(k in m)) m[k] = i; });
+  return m;
+}
+
+/* Baca sheet Transaksi sebagai objek {judul: nilai}, plus nomor barisnya. */
+function trxRows_() {
+  const sh = sheet_(SHEET_TRX), m = kolom_(sh), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues().map((r, i) => {
+    const o = { _row: i + 2 };
+    HEAD_TRX.forEach(h => o[h] = h in m ? r[m[h]] : '');
+    return o;
+  });
+}
+
+/* Isi Komisi Tim / Bayar WetBrush / Margin untuk penjualan yang kolomnya masih kosong.
+ * Dipanggil otomatis saat menyimpan penjualan, atau jalankan sekali dari editor Apps Script. */
+function isiKomisiKosong() {
+  const sh = sheet_(SHEET_TRX), m = kolom_(sh);
+  trxRows_().forEach(o => {
+    if (o['Jenis'] !== 'OUT' || o['Komisi Tim'] !== '') return;
+    const k = bagi_(Number(o['Total']) || 0);
+    sh.getRange(o._row, m['Komisi Tim'] + 1).setValue(k.komisiTim);
+    sh.getRange(o._row, m['Bayar WetBrush'] + 1).setValue(k.bayarWB);
+    sh.getRange(o._row, m['Margin Perusahaan'] + 1).setValue(k.margin);
   });
 }
 
@@ -107,16 +141,19 @@ function getData() {
   barang.forEach(b => map[b.kode] = b);
 
   const tz = Session.getScriptTimeZone();
-  const trx = rows_(SHEET_TRX).filter(r => r[0] !== '').map(r => {
+  const trx = trxRows_().filter(o => o['ID'] !== '').map(o => {
+    const tgl = o['Tanggal'];
     const t = {
-      id: String(r[0]),
-      tanggal: r[1] instanceof Date ? Utilities.formatDate(r[1], tz, 'yyyy-MM-dd') : String(r[1]),
-      jenis: r[2], kode: String(r[3]), nama: r[4], jumlah: Number(r[5]) || 0,
-      harga: Number(r[6]) || 0, total: Number(r[7]) || 0, pihak: r[8], ket: r[9], tim: String(r[10] || '')
+      id: String(o['ID']),
+      tanggal: tgl instanceof Date ? Utilities.formatDate(tgl, tz, 'yyyy-MM-dd') : String(tgl),
+      jenis: o['Jenis'], kode: String(o['Kode']), nama: o['Nama'], jumlah: Number(o['Jumlah']) || 0,
+      harga: Number(o['Harga']) || 0, total: Number(o['Total']) || 0, pihak: o['Client/Supplier'],
+      ket: o['Keterangan'], tim: String(o['Tim Penjual'] || '').trim()
     };
     if (t.jenis === 'OUT') {
-      if (r[11] === '' || r[11] === undefined) Object.assign(t, bagi_(t.total)); // transaksi lama
-      else Object.assign(t, { komisiTim: Number(r[11]) || 0, bayarWB: Number(r[12]) || 0, margin: Number(r[13]) || 0 });
+      if (o['Komisi Tim'] === '') Object.assign(t, bagi_(t.total)); // belum terisi: hitung
+      else Object.assign(t, { komisiTim: Number(o['Komisi Tim']) || 0, bayarWB: Number(o['Bayar WetBrush']) || 0,
+        margin: Number(o['Margin Perusahaan']) || 0 });
     }
     const b = map[t.kode];
     if (b) { if (t.jenis === 'IN') b.masuk += t.jumlah; else b.keluar += t.jumlah; }
@@ -155,7 +192,7 @@ function saveBarang(b) {
 function deleteBarang(kode) {
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    if (rows_(SHEET_TRX).some(r => String(r[3]) === String(kode)))
+    if (trxRows_().some(o => String(o['Kode']) === String(kode)))
       throw new Error('Barang sudah punya transaksi, hapus transaksinya dulu.');
     const data = rows_(SHEET_BARANG);
     const idx = data.findIndex(r => String(r[0]) === String(kode));
@@ -186,9 +223,17 @@ function addTransaksi(t) {
     const tanggal = t.tanggal ? new Date(t.tanggal + 'T00:00:00') : new Date();
     const total = jumlah * harga;
     const k = jenis === 'OUT' ? bagi_(total) : { komisiTim: '', bayarWB: '', margin: '' };
-    sheet_(SHEET_TRX).appendRow([id, tanggal, jenis, "'" + b.kode, b.nama, jumlah, harga, total,
-      String(t.pihak || '').trim(), t.ket || '',
-      jenis === 'OUT' ? String(t.tim).trim() : '', k.komisiTim, k.bayarWB, k.margin]);
+    const nilai = {
+      'ID': id, 'Tanggal': tanggal, 'Jenis': jenis, 'Kode': "'" + b.kode, 'Nama': b.nama, 'Jumlah': jumlah,
+      'Harga': harga, 'Total': total, 'Client/Supplier': String(t.pihak || '').trim(), 'Keterangan': t.ket || '',
+      'Tim Penjual': jenis === 'OUT' ? String(t.tim).trim() : '',
+      'Komisi Tim': k.komisiTim, 'Bayar WetBrush': k.bayarWB, 'Margin Perusahaan': k.margin
+    };
+    const sh = sheet_(SHEET_TRX), m = kolom_(sh);
+    const row = new Array(sh.getLastColumn()).fill('');
+    Object.keys(nilai).forEach(h => { if (h in m) row[m[h]] = nilai[h]; });
+    sh.appendRow(row);
+    isiKomisiKosong();
     return getData();
   } finally { lock.releaseLock(); }
 }
@@ -196,9 +241,8 @@ function addTransaksi(t) {
 function deleteTransaksi(id) {
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
-    const data = rows_(SHEET_TRX);
-    const idx = data.findIndex(r => String(r[0]) === String(id));
-    if (idx >= 0) sheet_(SHEET_TRX).deleteRow(idx + 2);
+    const o = trxRows_().find(x => String(x['ID']) === String(id));
+    if (o) sheet_(SHEET_TRX).deleteRow(o._row);
     return getData();
   } finally { lock.releaseLock(); }
 }
