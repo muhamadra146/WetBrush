@@ -107,7 +107,7 @@ function trxRows_() {
 }
 
 /* Isi Komisi Tim / Bayar WetBrush / Margin untuk penjualan yang kolomnya masih kosong.
- * Dipanggil otomatis saat menyimpan penjualan, atau jalankan sekali dari editor Apps Script. */
+ * Dipanggil otomatis setiap kali web memuat data (termasuk baris yang diketik langsung di Sheet). */
 function isiKomisiKosong() {
   const sh = sheet_(SHEET_TRX), m = kolom_(sh);
   trxRows_().forEach(o => {
@@ -133,6 +133,7 @@ function rows_(name) {
 
 /* ---------- Ambil semua data ---------- */
 function getData() {
+  try { isiKomisiKosong(); } catch (e) { console.log('isiKomisiKosong: ' + e); }
   const barang = rows_(SHEET_BARANG).filter(r => r[0] !== '').map(r => ({
     kode: String(r[0]), nama: r[1], satuan: r[2], harga: Number(r[3]) || 0, stokAwal: Number(r[4]) || 0,
     foto: String(r[5] || ''), masuk: 0, keluar: 0, stok: 0
@@ -233,7 +234,6 @@ function addTransaksi(t) {
     const row = new Array(sh.getLastColumn()).fill('');
     Object.keys(nilai).forEach(h => { if (h in m) row[m[h]] = nilai[h]; });
     sh.appendRow(row);
-    isiKomisiKosong();
     return getData();
   } finally { lock.releaseLock(); }
 }
