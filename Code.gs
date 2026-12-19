@@ -4,6 +4,11 @@
  * Sheet yang dipakai (dibuat otomatis jika belum ada):
  *  - Barang    : Kode | Nama | Satuan | Harga | Stok Awal | Foto (gambar kecil, disimpan sebagai teks base64)
  *  - Transaksi : ID | Tanggal | Jenis (IN/OUT) | Kode | Nama | Jumlah | Harga | Total | Client/Supplier | Keterangan
+ *                | Tim Penjual | Komisi Tim | Bayar WetBrush | Margin Perusahaan   (khusus OUT)
+ *
+ * Pembagian setiap penjualan (OUT) dari Total:
+ *   Komisi Tim 5%  |  Pembayaran ke WetBrush 75%  |  Margin Perusahaan 20%
+ * Nilainya disimpan per transaksi, jadi jika persentase diubah, transaksi lama tidak ikut berubah.
  *
  * Stok akhir = Stok Awal + total IN - total OUT (dihitung otomatis).
  */
@@ -12,7 +17,17 @@ const SHEET_BARANG = 'Barang';
 const SHEET_TRX = 'Transaksi';
 const HEAD_BARANG = ['Kode', 'Nama', 'Satuan', 'Harga', 'Stok Awal', 'Foto'];
 const MAX_FOTO = 49000; // batas 1 sel Google Sheet = 50.000 karakter
-const HEAD_TRX = ['ID', 'Tanggal', 'Jenis', 'Kode', 'Nama', 'Jumlah', 'Harga', 'Total', 'Client/Supplier', 'Keterangan'];
+const HEAD_TRX = ['ID', 'Tanggal', 'Jenis', 'Kode', 'Nama', 'Jumlah', 'Harga', 'Total', 'Client/Supplier', 'Keterangan',
+  'Tim Penjual', 'Komisi Tim', 'Bayar WetBrush', 'Margin Perusahaan'];
+
+// Persentase pembagian penjualan (total harus 100)
+const PERSEN = { tim: 5, wetbrush: 75, perusahaan: 20 };
+
+function bagi_(total) {
+  const komisiTim = Math.round(total * PERSEN.tim / 100);
+  const bayarWB = Math.round(total * PERSEN.wetbrush / 100);
+  return { komisiTim, bayarWB, margin: total - komisiTim - bayarWB }; // sisa = margin, agar jumlahnya pas
+}
 
 /* ---------- Web App ---------- */
 // Dibuka langsung di Apps Script: tampilkan Index.html (jika ada).
@@ -63,7 +78,7 @@ function setup_() {
       sh.getRange(1, 1, 1, head.length).setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
       sh.setFrozenRows(1);
     } else if (sh.getRange(1, head.length).getValue() === '') {
-      // sheet lama (sebelum ada kolom Foto): tambahkan judul kolom yang kurang
+      // sheet lama (sebelum ada kolom baru): tambahkan judul kolom yang kurang
       sh.getRange(1, 1, 1, head.length).setValues([head])
         .setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
     }
@@ -97,15 +112,19 @@ function getData() {
       id: String(r[0]),
       tanggal: r[1] instanceof Date ? Utilities.formatDate(r[1], tz, 'yyyy-MM-dd') : String(r[1]),
       jenis: r[2], kode: String(r[3]), nama: r[4], jumlah: Number(r[5]) || 0,
-      harga: Number(r[6]) || 0, total: Number(r[7]) || 0, pihak: r[8], ket: r[9]
+      harga: Number(r[6]) || 0, total: Number(r[7]) || 0, pihak: r[8], ket: r[9], tim: String(r[10] || '')
     };
+    if (t.jenis === 'OUT') {
+      if (r[11] === '' || r[11] === undefined) Object.assign(t, bagi_(t.total)); // transaksi lama
+      else Object.assign(t, { komisiTim: Number(r[11]) || 0, bayarWB: Number(r[12]) || 0, margin: Number(r[13]) || 0 });
+    }
     const b = map[t.kode];
     if (b) { if (t.jenis === 'IN') b.masuk += t.jumlah; else b.keluar += t.jumlah; }
     return t;
   });
   barang.forEach(b => b.stok = b.stokAwal + b.masuk - b.keluar);
   trx.reverse(); // terbaru di atas
-  return { barang, trx };
+  return { barang, trx, persen: PERSEN };
 }
 
 /* ---------- Barang ---------- */
@@ -154,6 +173,7 @@ function addTransaksi(t) {
     if (!t.kode) throw new Error('Pilih barang.');
     if (!(jumlah > 0)) throw new Error('Jumlah harus lebih dari 0.');
     if (jenis === 'OUT' && !String(t.pihak || '').trim()) throw new Error('Nama client wajib diisi.');
+    if (jenis === 'OUT' && !String(t.tim || '').trim()) throw new Error('Nama tim penjual wajib diisi.');
 
     const data = getData();
     const b = data.barang.find(x => x.kode === String(t.kode));
@@ -164,8 +184,11 @@ function addTransaksi(t) {
     const harga = Number(t.harga) || (jenis === 'OUT' ? b.harga : 0);
     const id = (jenis === 'IN' ? 'IN-' : 'OUT-') + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMddHHmmssSSS');
     const tanggal = t.tanggal ? new Date(t.tanggal + 'T00:00:00') : new Date();
-    sheet_(SHEET_TRX).appendRow([id, tanggal, jenis, "'" + b.kode, b.nama, jumlah, harga, jumlah * harga,
-      String(t.pihak || '').trim(), t.ket || '']);
+    const total = jumlah * harga;
+    const k = jenis === 'OUT' ? bagi_(total) : { komisiTim: '', bayarWB: '', margin: '' };
+    sheet_(SHEET_TRX).appendRow([id, tanggal, jenis, "'" + b.kode, b.nama, jumlah, harga, total,
+      String(t.pihak || '').trim(), t.ket || '',
+      jenis === 'OUT' ? String(t.tim).trim() : '', k.komisiTim, k.bayarWB, k.margin]);
     return getData();
   } finally { lock.releaseLock(); }
 }

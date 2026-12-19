@@ -22,6 +22,10 @@
   .stat .l{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
   .stat .v{font-size:22px;font-weight:700;margin-top:4px}
   .stat.in{border-color:var(--in)} .stat.out{border-color:var(--out)}
+  .stat.tim{border-color:#f59e0b} .stat.wb{border-color:#7c3aed} .stat.co{border-color:#0891b2}
+  .stat .p{color:var(--mut);font-size:12px;margin-top:2px}
+  .bagi{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:#f8fafc;border:1px dashed var(--line);border-radius:8px;padding:10px}
+  .bagi div{font-size:12px;color:var(--mut)} .bagi b{display:block;font-size:15px;color:var(--txt);margin-top:2px}
   form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
   label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
   input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px;background:#fff}
@@ -77,6 +81,7 @@
     .btn{padding:11px 16px;width:100%}
     .btn.sm{width:auto;padding:7px 12px;font-size:13px}
     .stats{grid-template-columns:1fr 1fr;gap:10px}
+    .bagi{grid-template-columns:1fr}
     .stat{padding:12px}
     .stat .l{font-size:10px}
     .stat .v{font-size:18px;word-break:break-word}
@@ -115,6 +120,7 @@
     <button data-tab="barang">Data Barang</button>
     <button data-tab="in">Barang Masuk (IN)</button>
     <button data-tab="out">Penjualan (OUT)</button>
+    <button data-tab="komisi">Komisi</button>
     <button data-tab="riwayat">Riwayat</button>
   </nav>
 </header>
@@ -187,12 +193,35 @@
         <div><label>Jumlah *</label><input name="jumlah" type="number" min="1" required></div>
         <div><label>Harga Jual / unit (Rp)</label><input name="harga" type="number" min="0"></div>
         <div><label>Nama Client *</label><input name="pihak" required list="clientList"><datalist id="clientList"></datalist></div>
+        <div><label>Nama Tim Penjual *</label><input name="tim" required list="timList" placeholder="siapa yang menjual"><datalist id="timList"></datalist></div>
         <div><label>Keterangan</label><input name="ket"></div>
         <div><label>Total</label><input id="outTotal" readonly></div>
+        <div class="bagi" id="outBagi"></div>
         <div id="outFoto"></div>
         <div><button class="btn out" type="submit">Simpan Penjualan</button></div>
       </form>
     </div>
+  </section>
+
+  <!-- KOMISI -->
+  <section id="tab-komisi" class="hidden">
+    <div class="card">
+      <h2>Komisi Tim & Pembagian Penjualan</h2>
+      <div class="toolbar">
+        <select id="kTim"><option value="">Semua tim</option></select>
+        <input id="kFrom" type="date" title="Dari tanggal"> <input id="kTo" type="date" title="Sampai tanggal">
+        <button class="btn sm gray" type="button" id="kBulan">Bulan ini</button>
+        <button class="btn sm gray" type="button" id="kReset">Semua</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat out"><div class="l">Total Penjualan</div><div class="v" id="kTotal">0</div><div class="p" id="kTrx"></div></div>
+      <div class="stat tim"><div class="l">Komisi Tim</div><div class="v" id="kKomisi">0</div><div class="p" id="pTim"></div></div>
+      <div class="stat wb"><div class="l">Pembayaran ke WetBrush</div><div class="v" id="kWB">0</div><div class="p" id="pWB"></div></div>
+      <div class="stat co"><div class="l">Margin Perusahaan</div><div class="v" id="kMargin">0</div><div class="p" id="pCo"></div></div>
+    </div>
+    <div class="card"><h2>Komisi per Tim</h2><div class="tablewrap"><table id="tKomisiTim"></table></div></div>
+    <div class="card"><h2>Detail Penjualan</h2><div class="tablewrap"><table id="tKomisi"></table></div></div>
   </section>
 
   <!-- RIWAYAT -->
@@ -233,6 +262,11 @@ const img = (kode, cls = '') => FOTO[kode]
 function zoom(kode) {
   const b = DB.barang.find(x => x.kode === kode); if (!b || !b.foto) return;
   $('#modalImg').src = b.foto; $('#modalCap').textContent = b.kode + ' - ' + b.nama; $('#modal').classList.remove('hidden');
+}
+const PERSEN = () => DB.persen || { tim: 5, wetbrush: 75, perusahaan: 20 };
+function bagi(total) {
+  const p = PERSEN(), komisiTim = Math.round(total * p.tim / 100), bayarWB = Math.round(total * p.wetbrush / 100);
+  return { komisiTim, bayarWB, margin: total - komisiTim - bayarWB };
 }
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
@@ -287,7 +321,7 @@ $('#nav').addEventListener('click', e => {
 function renderAll() {
   Object.keys(FOTO).forEach(k => delete FOTO[k]);
   DB.barang.forEach(b => { if (b.foto) FOTO[b.kode] = b.foto; });
-  renderDash(); renderBarang(); renderSelect(); renderTrx(); updateOutInfo();
+  renderDash(); renderBarang(); renderSelect(); renderTrx(); renderKomisi(); updateOutInfo();
 }
 
 function renderDash() {
@@ -311,6 +345,11 @@ function renderDash() {
     : '<tr><td class="empty">Belum ada penjualan.</td></tr>';
 
   $('#clientList').innerHTML = Object.keys(per).map(c => `<option value="${esc(c)}">`).join('');
+  const tims = [...new Set(out.map(t => t.tim).filter(Boolean))].sort();
+  $('#timList').innerHTML = tims.map(c => `<option value="${esc(c)}">`).join('');
+  const kt = $('#kTim'), kv = kt.value;
+  kt.innerHTML = '<option value="">Semua tim</option>' + tims.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  kt.value = kv;
 }
 
 function renderBarang() {
@@ -335,16 +374,49 @@ function renderSelect() {
 
 function renderTrx() {
   const j = $('#fJenis').value, q = $('#qTrx').value.toLowerCase(), from = $('#dFrom').value, to = $('#dTo').value;
-  const list = DB.trx.filter(t => (!j || t.jenis === j) && (t.kode + ' ' + t.nama + ' ' + t.pihak).toLowerCase().includes(q)
+  const list = DB.trx.filter(t => (!j || t.jenis === j) && (t.kode + ' ' + t.nama + ' ' + t.pihak + ' ' + (t.tim || '')).toLowerCase().includes(q)
     && (!from || t.tanggal >= from) && (!to || t.tanggal <= to));
   const tot = list.reduce((a, t) => a + t.total, 0);
-  $('#tTrx').innerHTML = list.length ? `<tr><th>Tanggal</th><th>Jenis</th><th>Foto</th><th>Kode</th><th>Nama Barang</th><th class="num">Jumlah</th><th class="num">Harga</th><th class="num">Total</th><th>Client / Supplier</th><th>Ket</th><th></th></tr>` +
+  $('#tTrx').innerHTML = list.length ? `<tr><th>Tanggal</th><th>Jenis</th><th>Foto</th><th>Kode</th><th>Nama Barang</th><th class="num">Jumlah</th><th class="num">Harga</th><th class="num">Total</th><th>Client / Supplier</th><th>Tim</th><th>Ket</th><th></th></tr>` +
     list.map(t => `<tr><td>${esc(t.tanggal)}</td><td><span class="badge ${t.jenis}">${t.jenis}</span></td><td>${img(t.kode, 'sm')}</td><td>${esc(t.kode)}</td><td>${esc(t.nama)}</td>
       <td class="num">${nf(t.jumlah)}</td><td class="num">${rp(t.harga)}</td><td class="num">${rp(t.total)}</td>
-      <td>${esc(t.pihak)}</td><td>${esc(t.ket)}</td><td><button class="btn sm out" onclick="hapusTrx('${esc(t.id)}')">Hapus</button></td></tr>`).join('') +
-    `<tr><th colspan="7" class="num">TOTAL</th><th class="num">${rp(tot)}</th><th colspan="3"></th></tr>`
+      <td>${esc(t.pihak)}</td><td>${esc(t.tim)}</td><td>${esc(t.ket)}</td><td><button class="btn sm out" onclick="hapusTrx('${esc(t.id)}')">Hapus</button></td></tr>`).join('') +
+    `<tr><th colspan="7" class="num">TOTAL</th><th class="num">${rp(tot)}</th><th colspan="4"></th></tr>`
     : '<tr><td class="empty">Belum ada transaksi.</td></tr>';
 }
+
+/* ---- Komisi ---- */
+function renderKomisi() {
+  const p = PERSEN(), tim = $('#kTim').value, from = $('#kFrom').value, to = $('#kTo').value;
+  $('#pTim').textContent = p.tim + '% dari penjualan';
+  $('#pWB').textContent = p.wetbrush + '% dari penjualan';
+  $('#pCo').textContent = p.perusahaan + '% dari penjualan';
+  const list = DB.trx.filter(t => t.jenis === 'OUT' && (!tim || t.tim === tim) && (!from || t.tanggal >= from) && (!to || t.tanggal <= to))
+    .map(t => t.komisiTim === undefined ? { ...t, ...bagi(t.total) } : t);
+  const sum = k => list.reduce((a, t) => a + (t[k] || 0), 0);
+  $('#kTotal').textContent = rp(sum('total'));
+  $('#kTrx').textContent = nf(list.length) + ' transaksi';
+  $('#kKomisi').textContent = rp(sum('komisiTim'));
+  $('#kWB').textContent = rp(sum('bayarWB'));
+  $('#kMargin').textContent = rp(sum('margin'));
+
+  const per = {};
+  list.forEach(t => { const k = t.tim || '(tanpa nama tim)'; per[k] = per[k] || { n: 0, qty: 0, total: 0, kom: 0 };
+    per[k].n++; per[k].qty += t.jumlah; per[k].total += t.total; per[k].kom += t.komisiTim; });
+  const rows = Object.entries(per).sort((a, b) => b[1].kom - a[1].kom);
+  $('#tKomisiTim').innerHTML = rows.length ? `<tr><th>Nama Tim</th><th class="num">Jml Transaksi</th><th class="num">Qty Terjual</th><th class="num">Total Penjualan</th><th class="num">Komisi (${p.tim}%)</th></tr>` +
+    rows.map(([n, v]) => `<tr><td><b>${esc(n)}</b></td><td class="num">${nf(v.n)}</td><td class="num">${nf(v.qty)}</td><td class="num">${rp(v.total)}</td><td class="num"><b>${rp(v.kom)}</b></td></tr>`).join('')
+    : '<tr><td class="empty">Belum ada penjualan pada periode ini.</td></tr>';
+
+  $('#tKomisi').innerHTML = list.length ? `<tr><th>Tanggal</th><th>Barang</th><th class="num">Qty</th><th>Client</th><th>Tim</th><th class="num">Total</th><th class="num">Komisi Tim</th><th class="num">WetBrush</th><th class="num">Margin</th></tr>` +
+    list.map(t => `<tr><td>${esc(t.tanggal)}</td><td>${esc(t.nama)}</td><td class="num">${nf(t.jumlah)}</td><td>${esc(t.pihak)}</td><td>${esc(t.tim)}</td>
+      <td class="num">${rp(t.total)}</td><td class="num">${rp(t.komisiTim)}</td><td class="num">${rp(t.bayarWB)}</td><td class="num">${rp(t.margin)}</td></tr>`).join('') +
+    `<tr><th colspan="5" class="num">TOTAL</th><th class="num">${rp(sum('total'))}</th><th class="num">${rp(sum('komisiTim'))}</th><th class="num">${rp(sum('bayarWB'))}</th><th class="num">${rp(sum('margin'))}</th></tr>`
+    : '<tr><td class="empty">Belum ada penjualan pada periode ini.</td></tr>';
+}
+['#kTim', '#kFrom', '#kTo'].forEach(s => $(s).oninput = renderKomisi);
+$('#kBulan').onclick = () => { const t = today(); $('#kFrom').value = t.slice(0, 8) + '01'; $('#kTo').value = t; renderKomisi(); };
+$('#kReset').onclick = () => { $('#kFrom').value = $('#kTo').value = ''; $('#kTim').value = ''; renderKomisi(); };
 
 /* ---- Form Barang ---- */
 const fB = $('#fBarang');
@@ -429,7 +501,9 @@ function updateOutInfo() {
   const b = DB.barang.find(x => x.kode === fO.kode.value);
   $('#outInfo').textContent = b ? `Sisa stok: ${nf(b.stok)} ${b.satuan}` : '';
   $('#outFoto').innerHTML = b ? (b.foto ? `<img src="${b.foto}" alt="" onclick="zoom('${esc(b.kode)}')">` : '<span class="noimg">📦</span>') : '';
-  $('#outTotal').value = rp((+fO.jumlah.value || 0) * (+fO.harga.value || 0));
+  const tot = (+fO.jumlah.value || 0) * (+fO.harga.value || 0), k = bagi(tot), p = PERSEN();
+  $('#outTotal').value = rp(tot);
+  $('#outBagi').innerHTML = `<div>Komisi Tim (${p.tim}%)<b>${rp(k.komisiTim)}</b></div><div>Bayar ke WetBrush (${p.wetbrush}%)<b>${rp(k.bayarWB)}</b></div><div>Margin Perusahaan (${p.perusahaan}%)<b>${rp(k.margin)}</b></div>`;
 }
 
 $('#qBarang').oninput = renderBarang;
@@ -477,10 +551,12 @@ const Demo = (() => {
       const s = load(), cur = calc(s), b = cur.barang.find(x => x.kode === d.kode), jumlah = +d.jumlah;
       if (!b) throw new Error('Pilih barang.'); if (!(jumlah > 0)) throw new Error('Jumlah harus lebih dari 0.');
       if (d.jenis === 'OUT' && !String(d.pihak || '').trim()) throw new Error('Nama client wajib diisi.');
+      if (d.jenis === 'OUT' && !String(d.tim || '').trim()) throw new Error('Nama tim penjual wajib diisi.');
       if (d.jenis === 'OUT' && jumlah > b.stok) throw new Error('Stok tidak cukup. Sisa stok ' + b.nama + ': ' + b.stok);
       const harga = +d.harga || (d.jenis === 'OUT' ? b.harga : 0);
       s.trx.push({ id: d.jenis + '-' + Date.now(), tanggal: d.tanggal || today(), jenis: d.jenis, kode: b.kode, nama: b.nama,
-        jumlah, harga, total: jumlah * harga, pihak: String(d.pihak || '').trim(), ket: d.ket || '' });
+        jumlah, harga, total: jumlah * harga, pihak: String(d.pihak || '').trim(), ket: d.ket || '',
+        ...(d.jenis === 'OUT' ? { tim: String(d.tim).trim(), ...bagi(jumlah * harga) } : { tim: '' }) });
       save(s); return calc(s);
     },
     deleteTransaksi(id) { const s = load(); s.trx = s.trx.filter(t => t.id !== id); save(s); return calc(s); }
